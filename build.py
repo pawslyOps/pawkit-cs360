@@ -65,7 +65,27 @@ def leave_balances(raw, cfg):
         opening = float(r.get("open") or 0)
         people.setdefault(r["name"], []).append({"type": r["type"], "of": r.get("allow"), "left": round(opening - used, 2),
                                                  "used": used, "held": held, "since": start})
-    order = {"Annual leave": 0, "Sick leave": 1, "Pet care leave": 2, "Childcare leave": 3, "Unpaid leave": 4}
+    # Off-in-Lieu: no allowance in Zoho. The credit is one day per approved claim for a public holiday worked
+    # (raw["oil"]) plus any opening days kept in the private config (_oil_opening: {name: days}); time off of type
+    # "Time off in lieu" is taken off it (approved) or held (pending).
+    opening_oil = cfg.get("_oil_opening") or {}
+    claims = [c for c in (raw.get("oil") or []) if c.get("name")]
+    names = set(opening_oil) | {c["name"] for c in claims} | {l["name"] for l in reqs if l.get("name") and l.get("type") == "Time off in lieu"}
+    for name in sorted(names):
+        earned = float(opening_oil.get(name) or 0) + sum(1 for c in claims if c["name"] == name and c.get("status") == "Approved")
+        used = held = 0
+        for l in reqs:
+            if l.get("name") == name and l.get("type") == "Time off in lieu":
+                n = days(name, l.get("from"), l.get("to") or l.get("from"))
+                if n == 1 and (l.get("half") or (l.get("note") or "").strip().lower().startswith("half day")):
+                    n = 0.5
+                if l["status"] == "Approved":
+                    used += n
+                else:
+                    held += n
+        people.setdefault(name, []).append({"type": "Time off in lieu", "of": round(earned, 2), "left": round(earned - used, 2), "used": used, "held": held,
+                                            "since": None, "claims": sum(1 for c in claims if c["name"] == name and c.get("status") == "Pending")})
+    order = {"Annual leave": 0, "Sick leave": 1, "Pet care leave": 2, "Childcare leave": 3, "Time off in lieu": 4, "Unpaid leave": 5}
     for v in people.values():
         v.sort(key=lambda b: order.get(b["type"], 9))
     return {"synced": raw.get("generated"), "src": "Zoho Leave Balances", "people": people}
@@ -141,6 +161,7 @@ def main():
         "comp": raw["comp"],
         "cust": raw.get("cust"),
         "leave": leave,
+        "oil": raw.get("oil"),
         "tasks": raw.get("tasks", []),
         "trk": raw.get("tracker_rows") or {},
         "orders": raw.get("orders", []),

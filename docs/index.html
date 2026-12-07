@@ -833,7 +833,7 @@ tr.wrow .readmsg{color:var(--brand);font-size:12px;font-weight:700;margin-left:6
           <label>From<input type="date" id="lvFrom" required></label>
           <label>To<input type="date" id="lvTo" required></label>
           <label class="wide">How long<select id="lvPart"><option value="">Full day or days</option><option value="morning off">Half day, morning off (work the afternoon)</option><option value="afternoon off">Half day, afternoon off (work the morning)</option></select></label>
-          <label>Type<select name="COBJ24CF2" id="lvType" required><option>Annual leave</option><option>Sick leave</option><option>Pet care leave</option><option>Childcare leave</option><option>Time off in lieu</option><option>Unpaid leave</option><option>Other</option></select></label>
+          <label>Type<select name="COBJ24CF2" id="lvType" required><option>Annual leave</option><option>Sick leave</option><option>Pet care leave</option><option>Childcare leave</option><option value="Time off in lieu">Off-in-Lieu (use a day I earned)</option><option value="OIL earned">Claim Off-in-Lieu (I worked a public holiday)</option><option>Unpaid leave</option><option>Other</option></select></label>
           <div class="lvcredit"><span class="lbl">Leave credit</span><div id="lvBalWho" class="credit muted">Choose your name</div></div>
           <label class="wide">Reason (only managers see this, in Zoho)<input type="text" name="COBJ24CF3" maxlength="250"></label>
           <label class="wide">Who covers (optional)<input type="text" name="COBJ24CF4" maxlength="110"></label>
@@ -976,16 +976,25 @@ const LIVE_SLOT=n=>'https://raw.githubusercontent.com/pawslyOps/pawkit-cs360/d'+
 let PW=null;
 // Leave credits (D.leave_bal: Zoho module Leave_Balances minus time off asked on this page) gate the request form:
 // a request for more days than are left is blocked. Types without a credit (time off in lieu, other) are not checked.
-const LV_TRACKED=['Annual leave','Sick leave','Pet care leave','Childcare leave'];   // paid leave only: unpaid leave isn't shown or counted
+const OIL_USE='Time off in lieu', OIL_CLAIM='OIL earned';   // Off-in-Lieu: a day is earned by an approved claim for a public holiday worked, then used like any other credit
+const lvLabel=t=>t===OIL_USE?'Off-in-Lieu':t===OIL_CLAIM?'Off-in-Lieu claim (worked a public holiday)':t;
+const LV_TRACKED=['Annual leave','Sick leave','Pet care leave','Childcare leave',OIL_USE];   // paid leave only: unpaid leave isn't shown or counted
 const fmtD=n=>{n=Math.round(n*100)/100; return n+(n===1?' day':' days');};
 function lvDays(w,f,t){ let n=0; if(!f) return 0; for(let d=dparts(f), end=dparts(t&&t>=f?t:f); d<=end; d=new Date(d.getTime()+864e5)){ if(((CFG.roster||{})[d.toISOString().slice(0,10)]||{})[w]!=='OFF') n++; } return n; }   // rest days in the schedule don't count
 // people marked leave_only (not CS or Ops agents) are on the time off form and the credits card, not on the schedule
 function normPeople(){ if(CFG&&CFG.people&&!CFG.people_all){ CFG.people_all=CFG.people; CFG.people=CFG.people.filter(p=>!p.leave_only); } }
-function lvCredit(w,type){ const P=D&&D.leave_bal&&D.leave_bal.people&&D.leave_bal.people[w]; if(!P||!LV_TRACKED.includes(type)) return null; return P.find(x=>x.type===type)||{type,left:0,of:0,held:0,none:true}; }
+function lvCredit(w,type){ const P=D&&D.leave_bal&&D.leave_bal.people&&D.leave_bal.people[w]; if(!LV_TRACKED.includes(type)) return null; if(!P) return type===OIL_USE&&D&&D.leave_bal?{type,left:0,of:0,held:0,none:true}:null; return P.find(x=>x.type===type)||{type,left:0,of:0,held:0,none:true}; }
+// A claim for Off-in-Lieu: one past day the person worked, sent within 72 hours (3 days) of it, once per day.
+function oilCheck(w,f){ const td=sgNow().day; if(!w||!f) return '';
+  if(f>td) return 'An Off-in-Lieu claim is for a public holiday you have already worked. Choose that date.';
+  if(td>addDays(f,3)) return 'This claim is late: Off-in-Lieu must be claimed within 72 hours of the public holiday you worked. Talk to Vince.';
+  const sh=((CFG.roster||{})[f]||{})[w]; if(sh&&['OFF','LEAVE','SICK'].includes(String(sh).toUpperCase())) return 'The schedule shows you were not on shift on that day ('+sh+'), so it can\'t be claimed. Talk to Vince if that is wrong.';
+  if(((D&&D.oil)||[]).some(c=>c.name===w&&c.from===f&&c.status!=='Rejected')) return 'You have already claimed Off-in-Lieu for that day.';
+  return ''; }
 function balCheck(w,type,f,t,half){
   const b=lvCredit(w,type); if(!b) return '';   // no credits set up for this person yet, or a type that isn't counted
-  const label=type.toLowerCase(), avail=b.left-(b.held||0);
-  if(b.none) return 'You have no '+label+' credit, so this request can\'t be sent. Choose another type, or talk to Vince.';
+  const label=type===OIL_USE?'Off-in-Lieu':type.toLowerCase(), avail=b.left-(b.held||0);
+  if(b.none) return type===OIL_USE?'You have no Off-in-Lieu credit yet. It is added when a claim for a public holiday you worked is approved.':'You have no '+label+' credit, so this request can\'t be sent. Choose another type, or talk to Vince.';
   if(avail<=0) return 'You have no '+label+' left'+(b.held?' ('+fmtD(b.held)+' is waiting for approval)':'')+'. This request can\'t be sent.';
   const n=half?Math.min(.5,lvDays(w,f,f)):lvDays(w,f,t); if(n>avail) return 'Not enough '+label+' left: you asked for '+fmtD(n)+' but have '+fmtD(avail)+' left.';
   return '';
@@ -1267,6 +1276,7 @@ function init(data){
   $('lvForm').addEventListener('submit',e=>{ const part=$('lvPart').value, f=$('lvFrom').value, t=part?f:($('lvTo').value||f), w=$('lvWho').value, err=$('lvErr'); err.textContent='';
     if(!w||!f){ e.preventDefault(); err.textContent='Choose your name and the dates.'; return; }
     if(t<f){ e.preventDefault(); err.textContent='The last day is before the first day.'; return; }
+    if($('lvType').value===OIL_CLAIM){ const om=oilCheck(w,f)||(t!==f||part?'Claim one full day at a time: the public holiday you worked.':'')||(!$('lvForm').elements['COBJ24CF3'].value.trim()?'Write which public holiday you worked in the Reason box.':''); if(om){ e.preventDefault(); err.textContent=om; return; } }
     { const bm=balCheck(w,$('lvType').value,f,t,part); if(bm){ e.preventDefault(); err.textContent=bm; return; } }
     { const fl=$('lvDoc').files[0]; if(!fl&&$('lvType').value==='Sick leave'){ e.preventDefault(); err.textContent='Attach the medical certificate (MC), a photo or PDF, for sick leave.'; return; } if(fl&&fl.size>10*1024*1024){ e.preventDefault(); err.textContent='That file is over 10 MB. Attach a smaller photo or PDF.'; return; } }
     const z=d=>{const x=dparts(d);return MON[x.getUTCMonth()]+' '+x.getUTCDate()+', '+x.getUTCFullYear();};
@@ -1596,28 +1606,30 @@ function render(day){
   // ---- leave ----
   { const L=(D.leave||[]).slice(), td=now.day, link=id=>`<a href="https://crm.zoho.com/crm/org897178504/tab/CustomModule24/${encodeURIComponent(id||'')}" target="_blank" rel="noopener">Open in Zoho</a>`;
     const nd=l=>l.from&&l.to?Math.round((dparts(l.to)-dparts(l.from))/864e5)+1:1;
-    const pend=L.filter(l=>l.status==='Pending'), appr=L.filter(l=>l.status==='Approved'), upc=appr.filter(l=>(l.to||l.from)>=td), onNow=appr.filter(l=>l.from<=td&&(l.to||l.from)>=td);
+    const O=(D.oil||[]).slice(), ALL=L.concat(O);   // Off-in-Lieu claims: listed with the requests, never counted as time off
+    const pend=ALL.filter(l=>l.status==='Pending'), appr=L.filter(l=>l.status==='Approved'), upc=appr.filter(l=>(l.to||l.from)>=td), onNow=appr.filter(l=>l.from<=td&&(l.to||l.from)>=td);
     const rng=l=>esc(fmtDay(l.from))+(l.to&&l.to!==l.from?' to '+esc(fmtDay(l.to)):'')+' <span class="muted">('+(isHalf(l)?'half day'+(typeof l.half==='string'?', '+esc(l.half):''):nd(l)+(nd(l)===1?' day':' days')+(isPartial(l)?', works part of the day':''))+')</span>';
-    $('lvTiles').innerHTML=tile('Waiting for approval',pend.length,'Vince decides by email','lv:Pending')+tile('Off today, approved',onNow.length,onNow.map(l=>l.name).join(', ')||fmtDay(td),'lv:today')+tile('Approved, upcoming',upc.length,'today onwards','lv:upcoming')+tile('All requests',L.length,D.leave?'':'not loaded yet','lv:all');
-    $('lvPending').innerHTML=pend.length?'<tr><th>Who</th><th>Type</th><th>Dates</th><th>Cover</th><th>Asked</th><th></th></tr>'+pend.sort((a,b)=>(a.from||'').localeCompare(b.from||'')).map(l=>`<tr><td>${esc(l.name||'Not chosen')}</td><td>${esc(l.type||'')}${docPill(l)}</td><td>${rng(l)}</td><td class="muted">${esc(l.cover||'')}</td><td class="muted">${l.asked?esc(fmtDay(dayOf(l.asked))):''}</td><td style="white-space:nowrap">${l.src?'<span class="muted">'+esc(l.src)+'</span>':link(l.id)}</td></tr>`).join(''):'<tr><td class="muted">Nothing waiting.</td></tr>';
-    const k=(ACT_ON.lv||'lv:all').split(':')[1], V=k==='Pending'?pend:k==='today'?onNow:k==='upcoming'?upc:L;
+    $('lvTiles').innerHTML=tile('Waiting for approval',pend.length,'Vince decides by email','lv:Pending')+tile('Off today, approved',onNow.length,onNow.map(l=>l.name).join(', ')||fmtDay(td),'lv:today')+tile('Approved, upcoming',upc.length,'today onwards','lv:upcoming')+tile('All requests',ALL.length,D.leave?'':'not loaded yet','lv:all');
+    $('lvPending').innerHTML=pend.length?'<tr><th>Who</th><th>Type</th><th>Dates</th><th>Cover</th><th>Asked</th><th></th></tr>'+pend.sort((a,b)=>(a.from||'').localeCompare(b.from||'')).map(l=>`<tr><td>${esc(l.name||'Not chosen')}</td><td>${esc(lvLabel(l.type||''))}${docPill(l)}</td><td>${rng(l)}</td><td class="muted">${esc(l.cover||'')}</td><td class="muted">${l.asked?esc(fmtDay(dayOf(l.asked))):''}</td><td style="white-space:nowrap">${l.src?'<span class="muted">'+esc(l.src)+'</span>':link(l.id)}</td></tr>`).join(''):'<tr><td class="muted">Nothing waiting.</td></tr>';
+    const k=(ACT_ON.lv||'lv:all').split(':')[1], V=k==='Pending'?pend:k==='today'?onNow:k==='upcoming'?upc:ALL;
     $('pbNote').textContent=D.payboy_synced?'Leave approved in Payboy up to '+fmtDay(D.payboy_synced)+' is listed here as history. From now on, time off is requested on this page, not in Payboy.':'';
     $('lvTitle').textContent=({Pending:'Requests waiting for approval',today:'Off today, approved',upcoming:'Approved time off, today onwards',all:'All time off requests'})[k]+' ('+V.length+')';
     $('lvNote').innerHTML=k==='all'?'':'<a href="#leave" data-clear="lv">show all requests</a>';
     const pill=st=>`<span class="pill ${st==='Approved'?'on':st==='Rejected'?'bad':st==='Pending'?'warn':''}">${esc(st)}</span>`;
-    $('lvAll').innerHTML=V.length?'<tr><th>Who</th><th>Type</th><th>Dates</th><th>Status</th><th>Decided by</th><th>Note</th><th>Cover</th><th></th></tr>'+V.slice().sort((a,b)=>(b.from||'').localeCompare(a.from||'')).map(l=>`<tr><td>${esc(l.name||'Not chosen')}</td><td>${esc(l.type||'')}${docPill(l)}</td><td>${rng(l)}</td><td>${pill(l.status)}</td><td>${esc(l.by||'')}</td><td class="muted">${esc(l.note||'')}</td><td class="muted">${esc(l.cover||'')}</td><td style="white-space:nowrap">${l.src?'<span class="muted">'+esc(l.src)+'</span>':link(l.id)}</td></tr>`).join(''):`<tr><td class="muted">${D.leave?'No leave requests yet.':'Leave requests appear after the next data refresh.'}</td></tr>`;
+    $('lvAll').innerHTML=V.length?'<tr><th>Who</th><th>Type</th><th>Dates</th><th>Status</th><th>Decided by</th><th>Note</th><th>Cover</th><th></th></tr>'+V.slice().sort((a,b)=>(b.from||'').localeCompare(a.from||'')).map(l=>`<tr><td>${esc(l.name||'Not chosen')}</td><td>${esc(lvLabel(l.type||''))}${docPill(l)}</td><td>${rng(l)}</td><td>${pill(l.status)}</td><td>${esc(l.by||'')}</td><td class="muted">${esc(l.note||'')}</td><td class="muted">${esc(l.cover||'')}</td><td style="white-space:nowrap">${l.src?'<span class="muted">'+esc(l.src)+'</span>':link(l.id)}</td></tr>`).join(''):`<tr><td class="muted">${D.leave?'No leave requests yet.':'Leave requests appear after the next data refresh.'}</td></tr>`;
     // ---- leave credits (Zoho Leave Balances minus time off asked on this page) ----
     const LB=D.leave_bal, LBP=(LB&&LB.people)||{};
-    $('lbNote').innerHTML=LB?'Days left of the allowance for the year. Approved time off is taken off automatically; time off waiting for approval is shown as held. Credits are kept in Zoho (Leave Balances); to correct one, edit its Opening Balance and Opening Date there.':'Leave credits appear after the next data refresh.';
-    $('lvBal').innerHTML=LB?'<tr><th>Name</th>'+LV_TRACKED.map(t=>`<th>${esc(t.replace(/ leave$/,''))}</th>`).join('')+'</tr>'+(CFG.people_all||CFG.people).filter(p=>!p.sched_only).map(p=>{const b=LBP[p.name];return '<tr><td>'+esc(p.name)+'</td>'+(b?LV_TRACKED.map(t=>{const x=b.find(y=>y.type===t);return '<td>'+(x?`<b>${esc(fmtD(x.left))}</b> <span class="muted">of ${esc(x.of)}</span>`+(x.held?` <span class="pill warn">${esc(fmtD(x.held))} held</span>`:''):'<span class="muted">–</span>')+'</td>';}).join(''):`<td class="muted" colspan="${LV_TRACKED.length}">No credits set up yet</td>`)+'</tr>';}).join(''):'';
+    $('lbNote').innerHTML=LB?'Days left of the allowance for the year. Approved time off is taken off automatically; time off waiting for approval is shown as held. Credits are kept in Zoho (Leave Balances); to correct one, edit its Opening Balance and Opening Date there. Off-in-Lieu is different: a day is added each time a claim for a public holiday worked is approved (claim within 72 hours), and it is used with the type Off-in-Lieu.':'Leave credits appear after the next data refresh.';
+    $('lvBal').innerHTML=LB?'<tr><th>Name</th>'+LV_TRACKED.map(t=>`<th>${esc(lvLabel(t).replace(/ leave$/,''))}</th>`).join('')+'</tr>'+(CFG.people_all||CFG.people).filter(p=>!p.sched_only).map(p=>{const b=LBP[p.name];return '<tr><td>'+esc(p.name)+'</td>'+(b?LV_TRACKED.map(t=>{const x=b.find(y=>y.type===t);return '<td>'+(x?`<b>${esc(fmtD(x.left))}</b> <span class="muted">of ${esc(x.of)}${t===OIL_USE?' earned':''}</span>`+(x.claims?` <span class="pill">${x.claims} claim${x.claims>1?'s':''} waiting</span>`:'')+(x.held?` <span class="pill warn">${esc(fmtD(x.held))} held</span>`:''):'<span class="muted">–</span>')+'</td>';}).join(''):`<td class="muted" colspan="${LV_TRACKED.length}">No credits set up yet</td>`)+'</tr>';}).join(''):'';
     const lbWho=()=>{ const w=$('lvWho').value, ty=$('lvType').value, box=$('lvBalWho'); box.classList.remove('bad','muted');
       if(!w){ box.textContent='Choose your name'; box.classList.add('muted'); return; }
       const b=lvCredit(w,ty);
+      if(ty===OIL_CLAIM){ box.textContent='Adds 1 day of Off-in-Lieu once approved'; box.classList.add('muted'); return; }
       if(!b){ box.textContent=LV_TRACKED.includes(ty)?'No credits set up for you yet':'Not counted for this type'; box.classList.add('muted'); return; }
       const avail=b.none?0:b.left-(b.held||0);
-      box.innerHTML=b.none?'None for you':'<span><b>'+esc(fmtD(avail))+'</b> left'+(b.of!=null?' <span class="muted">of '+esc(b.of)+'</span>':'')+(b.held?' <span class="muted">· '+esc(fmtD(b.held))+' waiting for approval</span>':'')+'</span>';
+      box.innerHTML=b.none?'None for you':'<span><b>'+esc(fmtD(Math.max(0,avail)))+'</b> left'+(b.of!=null?' <span class="muted">of '+esc(b.of)+'</span>':'')+(b.held?' <span class="muted">· '+esc(fmtD(b.held))+' waiting for approval</span>':'')+'</span>';
       if(avail<=0) box.classList.add('bad'); };
-    const lbLive=()=>{ lbWho(); $('lvErr').textContent=$('lvWho').value?balCheck($('lvWho').value,$('lvType').value,$('lvFrom').value,$('lvTo').value||$('lvFrom').value,$('lvPart').value):''; };
+    const lbLive=()=>{ lbWho(); $('lvErr').textContent=!$('lvWho').value?'':$('lvType').value===OIL_CLAIM?oilCheck($('lvWho').value,$('lvFrom').value):balCheck($('lvWho').value,$('lvType').value,$('lvFrom').value,$('lvTo').value||$('lvFrom').value,$('lvPart').value); };
     const partSync=()=>{ const h=!!$('lvPart').value, to=$('lvTo'); to.disabled=h; if(h) to.value=$('lvFrom').value; };
     if(!$('lvWho').dataset.lb){ $('lvWho').dataset.lb=1; ['lvWho','lvType','lvFrom','lvTo','lvPart'].forEach(i=>$(i).addEventListener('change',()=>{partSync(); lbLive();})); } lbWho();
     const who=$('lvWho'), whoL=(CFG.people_all||CFG.people).filter(p=>!p.sched_only); if(who.options.length!==whoL.length+1){ const cur=who.value; who.innerHTML='<option value="">Choose your name</option>'+whoL.map(p=>`<option>${esc(p.name)}</option>`).join(''); who.value=cur; }   // refilled when newer data brings a longer list

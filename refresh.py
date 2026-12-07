@@ -1083,6 +1083,13 @@ def main():
             if l["status"] == "Pending" and l["name"] in (pc.get("_no_approval") or []):
                 l.update(status="Approved", by="Own request, no approval needed", when=l.get("asked"))
 
+    # Off-in-Lieu claims (type "OIL earned": an agent worked a public holiday and asks for a day in lieu) are requests
+    # in the same module but are not time off: they are kept apart so nobody is shown as away on the day they worked.
+    oil = None
+    if leave is not None:
+        oil = [l for l in leave if l.get("type") == "OIL earned"]
+        leave = [l for l in leave if l.get("type") != "OIL earned"]
+
     inv = [{"d": b.get("Date_Time"), "s": b.get("Booking_Status"), "inv": b.get("Invoice_Status"), "po": b.get("Paid_On"),
             "pm": b.get("Payment_Method"), "amt": b.get("Base_Price"), "cat": b.get("Service_Category")}
            for b in vrows if s30 <= (b.get("Date_Time") or "")[:10] <= end14]
@@ -1164,7 +1171,7 @@ def main():
         print("WARNING training acknowledgements could not be read:", str(e)[:120])
         train = None
 
-    out = {"generated": now.isoformat(timespec="seconds"), "visits_until": end_vis, "jobs": jobs, "wa": wa, "wa_now": wa_now, "created": created, "visits": visits, "comp": comp, "cust": hist["cust"], "leave": leave,
+    out = {"generated": now.isoformat(timespec="seconds"), "visits_until": end_vis, "jobs": jobs, "wa": wa, "wa_now": wa_now, "created": created, "visits": visits, "comp": comp, "cust": hist["cust"], "leave": leave, "oil": oil,
            "bal": bal, "tasks": tasks, "orders": orders, "app_orders": app_orders, "sheet_roster": sheet_roster(z), "tracker_rows": tracker_rows(z), "items": items, "inv": inv, "ratings": ratings, "credits": credits, "notice": notice, "train": train, "owners": owners, "refunds": refunds}
     tmp = os.path.join(HERE, "raw", "crm.json.tmp")
     with open(tmp, "w") as f:
