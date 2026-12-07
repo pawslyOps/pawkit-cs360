@@ -171,23 +171,6 @@ section[data-panel].active{display:block}
 .tk-upd{font-size:12.5px;font-weight:700;color:var(--brand);text-decoration:none;white-space:nowrap}.tk-upd:hover{text-decoration:underline}
 .tk-due.over{color:var(--bad);font-weight:700}.tk-due.today{color:var(--warn);font-weight:700}
 .av{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;color:#fff;font-size:10.5px;font-weight:700}
-/* Leaderboard (Weekly Connect 4 Dec, action 11): one card per CS agent */
-.lb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.lb-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;position:relative}
-.lb-card.first{border-color:var(--brand2);box-shadow:0 0 0 2px var(--brand-soft)}
-.lb-rank{position:absolute;top:12px;right:14px;font-weight:900;font-size:20px;color:var(--ink3)}
-.lb-card.first .lb-rank{color:var(--brand)}
-.lb-who{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.lb-pic{width:56px;height:56px;border-radius:50%;flex:none;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:700}
-.lb-name{font-weight:900;font-size:17px;color:var(--head);line-height:1.2}
-.lb-role{font-size:12.5px;color:var(--ink3)}
-.lb-row{display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
-.lb-row b{font-size:17px;font-variant-numeric:tabular-nums}
-.lb-row b.bad{color:var(--bad)}
-.lb-done{padding:8px 0 2px;border-top:1px solid var(--line);font-size:14px}
-.lb-done .lb-lbl{display:flex;justify-content:space-between;align-items:baseline}
-.lb-bar{height:6px;border-radius:3px;background:var(--brand-soft);margin-top:5px;overflow:hidden}
-.lb-bar i{display:block;height:100%;background:var(--brand2)}
 @media (max-width:640px){.tk{flex-direction:column;align-items:flex-start;gap:6px}.tk-side{gap:14px}.tk-due{min-width:0;text-align:left}.tk-own{min-width:0}}
 .rangebar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}
 .seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px}
@@ -935,25 +918,6 @@ tr.wrow .readmsg{color:var(--brand);font-size:12px;font-weight:700;margin-left:6
     <div id="ccBody"></div>
   </section>
 
-  <!-- LEADERBOARD (Weekly Connect 4 Dec, action 11): CS agents' Zoho tasks, plain counts -->
-  <section data-panel="leaderboard">
-    <div class="card">
-      <h2>Leaderboard</h2>
-      <p class="sub" id="lbSub">Each CS agent's Zoho CRM tasks. Ranked by tasks closed in the last 7 days, then fewest overdue.</p>
-      <div class="lb-grid" id="lbGrid"></div>
-    </div>
-    <details class="card fold">
-      <summary><h2>How it is counted</h2><span class="foldhint"></span></summary>
-      <ul class="sub" style="margin:0;padding-left:18px;line-height:1.7">
-        <li><b>Open</b>: tasks not Completed, Cancelled or Deferred, any due date.</li>
-        <li><b>Overdue</b>: open tasks with a due date before today.</li>
-        <li><b>Closed of due</b>: tasks due in the period (not cancelled) and how many of them are Completed. <b>This week</b> = Monday to today. <b>Last 7 days</b> = today and the 6 days before.</li>
-        <li>A task counts for the person who owns it in Zoho now. Test tasks are left out.</li>
-        <li id="lbLeftOut"></li>
-      </ul>
-    </details>
-  </section>
-
   <!-- 8AM TASKS ASSIGNMENT -->
   <section data-panel="eightam">
     <div class="tiles" id="eaTiles"></div>
@@ -1295,7 +1259,7 @@ function init(data){
   const TABS=[...document.querySelectorAll('#tabs button')];
   // Two main tabs are groups with sub-tabs. The old links (#schedule, #leave, #whatsapp, #tasks, #complaints)
   // open the matching sub-tab, and each group remembers the sub-tab last opened.
-  const GROUPS={workforce:[['schedule','Schedule'],['leave','Time Off']], service:[['whatsapp','WhatsApp & Tasks'],['eightam','8AM Tasks Assignment'],['afterhours','After Hours Automation'],['leaderboard','Leaderboard'],['complaints','Customer Complaints'],['csconnect','CS Connect']], providers:[['provider','Live Status'],['jobs','Job Requests'],['satisfaction','Service Satisfaction'],['manual','Manual']]};
+  const GROUPS={workforce:[['schedule','Schedule'],['leave','Time Off']], service:[['whatsapp','WhatsApp & Tasks'],['eightam','8AM Tasks Assignment'],['afterhours','After Hours Automation'],['complaints','Customer Complaints'],['csconnect','CS Connect']], providers:[['provider','Live Status'],['jobs','Job Requests'],['satisfaction','Service Satisfaction'],['manual','Manual']]};
   const SUB={workforce:'schedule',service:'whatsapp',providers:'provider'};
   const groupOf=p=>Object.keys(GROUPS).find(g=>GROUPS[g].some(x=>x[0]===p));
   const ALONE={request:'leave'};   // a page of its own that belongs under a sub-tab
@@ -1802,7 +1766,7 @@ function render(day){
   const ownSel=$('tkOwner'), cur=ownSel.value; const owners=[...new Set(T.map(t=>t.own).filter(Boolean))].sort();
   ownSel.innerHTML='<option value="">Everyone</option>'+owners.map(o=>`<option${o===cur?' selected':''}>${esc(o)}</option>`).join('');
   renderBoard();
-  renderClosure(); renderOwners(); renderLeaderboard();
+  renderClosure(); renderOwners();
   renderEightAm();
   try{ renderAfterHours(); }catch(e){ console.error(e); }
   try{ renderTraining(); }catch(e){ console.error(e); }
@@ -2066,37 +2030,6 @@ function renderOwners(){
   $('ownTable').innerHTML=who.length?'<tr><th>Agent</th><th class="num">Open</th><th class="num">Overdue</th><th class="num">Done today</th></tr>'+
     who.map(o=>{ const m=O.filter(x=>(x.own||'No owner')===o), od=m.filter(x=>x.due&&x.due<today).length;
       return `<tr><td>${esc(o)}</td><td class="num">${m.length}</td><td class="num">${od?'<span class="pill bad">'+od+'</span>':'0'}</td><td class="num">${L.filter(x=>(x.own||'No owner')===o&&x.s==='Completed'&&dayOf(x.cl)===today).length}</td></tr>`; }).join(''):'<tr><td class="muted">No open tasks.</td></tr>';
-}
-// Leaderboard (Charlene, Weekly Connect 4 Dec, action 11): per CS agent with a Zoho user, plain counts only.
-// Agents with no Zoho CRM user (config crm empty) own no tasks, so they are listed as left out instead of showing zeros.
-// A person's photo is the optional config field `photo` (an image URL or data: URI; the config is published encrypted),
-// otherwise a coloured initials circle.
-function renderLeaderboard(){
-  if(!$('lbGrid')) return;
-  const today=sgNow().day, dow=dparts(today).getUTCDay(), mon=addDays(today,-((dow+6)%7)), from7=addDays(today,-6);
-  const SHUT=['Completed','Cancelled','Deferred'];
-  const L=(D.tasks||[]).filter(x=>!/^TEST/i.test(x.sub||''));
-  const agents=(CFG.people||[]).filter(p=>p.agent&&p.crm);
-  const span=(m,a,b)=>{ const due=m.filter(x=>x.due&&x.due>=a&&x.due<=b&&x.s!=='Cancelled'&&x.s!=='Deferred');
-    return {due:due.length, closed:due.filter(x=>x.s==='Completed').length}; };
-  const rows=agents.map(p=>{ const m=L.filter(x=>x.own===p.crm), open=m.filter(x=>!SHUT.includes(x.s));
-    return {p, open:open.length, over:open.filter(x=>x.due&&x.due<today).length, wk:span(m,mon,today), d7:span(m,from7,today)}; })
-    .sort((a,b)=>b.d7.closed-a.d7.closed||a.over-b.over||a.p.name.localeCompare(b.p.name));
-  const pic=p=>p.photo?`<img class="lb-pic" src="${esc(p.photo)}" alt="">`
-    :`<span class="lb-pic" style="background:${avCol(p.name)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
-  const done=(lbl,r)=>`<div class="lb-done"><div class="lb-lbl"><span>${lbl}</span><span><b>${r.closed}</b> of ${r.due} due closed</span></div>`+
-    `<div class="lb-bar"><i style="width:${r.due?Math.round(100*r.closed/r.due):0}%"></i></div></div>`;
-  let rank=0, prev=null;
-  $('lbGrid').innerHTML=rows.length?rows.map((r,i)=>{ const key=r.d7.closed+'/'+r.over; if(key!==prev){ rank=i+1; prev=key; }
-    return `<div class="lb-card${rank===1&&r.d7.closed?' first':''}"><span class="lb-rank">#${rank}</span>`+
-      `<div class="lb-who">${pic(r.p)}<div><div class="lb-name">${esc(r.p.name)}</div><div class="lb-role">${esc(r.p.role||'')}</div></div></div>`+
-      `<div class="lb-row"><span>Open tasks</span><b>${r.open}</b></div>`+
-      `<div class="lb-row"><span>Overdue</span><b class="${r.over?'bad':''}">${r.over}</b></div>`+
-      done('This week',r.wk)+done('Last 7 days',r.d7)+`</div>`; }).join('')
-    :'<p class="muted">No CS agents with a Zoho CRM user in the config.</p>';
-  $('lbSub').textContent='Each CS agent\'s Zoho CRM tasks. This week = '+fmtDay(mon)+' to today, last 7 days = '+fmtDay(from7)+' to today. Ranked by tasks closed in the last 7 days, then fewest overdue.';
-  const out=(CFG.people||[]).filter(p=>p.agent&&!p.crm).map(p=>p.name);
-  $('lbLeftOut').innerHTML=out.length?'<b>Not shown</b>: '+esc(out.join(', '))+'. They have no Zoho CRM user, so no tasks are assigned to them and nothing can be counted.':'';
 }
 function renderClosure(){
   if(!$('crCard')) return;
