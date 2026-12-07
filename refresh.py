@@ -1173,6 +1173,15 @@ def main():
 
     out = {"generated": now.isoformat(timespec="seconds"), "visits_until": end_vis, "jobs": jobs, "wa": wa, "wa_now": wa_now, "created": created, "visits": visits, "comp": comp, "cust": hist["cust"], "leave": leave, "oil": oil,
            "bal": bal, "tasks": tasks, "orders": orders, "app_orders": app_orders, "sheet_roster": sheet_roster(z), "tracker_rows": tracker_rows(z), "items": items, "inv": inv, "ratings": ratings, "credits": credits, "notice": notice, "train": train, "owners": owners, "refunds": refunds}
+    try:   # After Hours tab: off-shift WhatsApp and Pawzie's replies, from the 48-hour log rows (earlier days filled once)
+        import after_hours
+        out["ah"] = after_hours.publish(z, now, wrows, out.get("sheet_roster"), leave, cs_roster_text, SKIP_NUMBERS)
+    except SystemExit as e:
+        print("WARNING after-hours figures could not be read:", str(e)[:120])
+        out["ah"] = None
+    except Exception as e:   # a bug here must never stop the rest of the dashboard
+        print("WARNING after-hours figures failed:", repr(e)[:160])
+        out["ah"] = None
     tmp = os.path.join(HERE, "raw", "crm.json.tmp")
     with open(tmp, "w") as f:
         json.dump(out, f)

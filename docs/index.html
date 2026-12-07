@@ -881,6 +881,30 @@ tr.wrow .readmsg{color:var(--brand);font-size:12px;font-weight:700;margin-left:6
   </section>
 
   <!-- CS CONNECT (its own passcode; notes in csconnect.js, encrypted) -->
+  <section data-panel="afterhours">
+    <div class="card">
+      <h2>After Hour Automation Service Delivery</h2>
+      <p class="sub" style="margin:0">Pawzie answers WhatsApp whenever nobody is on shift (any hour since 30 Nov, by the CS Roster). Fixed, approved wording, no AI. It stays quiet on new chats that already got the welcome message, on chats an agent answered in the last hour, and on staff and provider numbers. Every chat nobody answered becomes a task for the morning team.</p>
+    </div>
+    <div class="tiles" id="ahTiles"></div>
+    <div class="card">
+      <h2>Off-shift messages by hour of day</h2>
+      <p class="sub">Customer WhatsApp messages that came in while nobody was on shift, and Pawzie's replies, by the hour they came in.</p>
+      <div class="legend"><span><i style="background:var(--c-other)"></i>Off-shift messages</span><span><i style="background:var(--brand)"></i>Pawzie replies</span></div>
+      <div class="chart" id="ahHours"></div>
+    </div>
+    <div class="card">
+      <h2>Day by day</h2>
+      <p class="sub">Handed to the morning team = WhatsApp reply tasks made by the 8am list that morning, for chats still waiting.</p>
+      <div class="tablewrap"><table id="ahDays"></table></div>
+    </div>
+    <div class="card">
+      <h2 id="ahRepTitle">Latest Pawzie replies</h2>
+      <p class="sub" id="ahRepSub">Newest first. Reply time is from the customer's message to Pawzie's answer. Message text stays in WhatsApp.</p>
+      <div class="tablewrap"><table id="ahReps"></table></div>
+    </div>
+  </section>
+
   <section data-panel="csconnect">
     <div class="card" id="ccGate">
       <h2>CS Connect</h2>
@@ -1120,8 +1144,8 @@ const trkLink=id=>{ const u=(CFG&&CFG.links||{}).tracker, r=((D&&D.trk)||{})[id]
 const recLink=(kind,id,text)=>{ const b=((CFG&&CFG.links||{}).record||{})[kind]; return b&&id?`<a href="${esc(b+encodeURIComponent(id))}" target="_blank" rel="noopener" title="Open in Zoho">${esc(text)}</a>`:esc(text); };
 let WN_F='waiting', WN_SEG='cust', WN_ROWS=[];
 // ---- date filter for the Customer Service pages (each page remembers its own range) ----
-const CSF={overview:{r:'day',d:null},whatsapp:{r:'day',d:null},tasks:{r:'all',d:null},complaints:{r:'all',d:null},orders:{r:'month',d:null},xero:{r:'all',d:null},refunds:{r:'all',d:null}};
-const CS_BY={overview:'each figure by its own date · "now" figures are live',whatsapp:'by message date',tasks:'tasks by due date',complaints:'by complaint date',orders:'by order date',xero:'invoices by visit date (stock is not dated)',refunds:'by requested date'};
+const CSF={overview:{r:'day',d:null},whatsapp:{r:'day',d:null},tasks:{r:'all',d:null},complaints:{r:'all',d:null},orders:{r:'month',d:null},xero:{r:'all',d:null},refunds:{r:'all',d:null},afterhours:{r:'all',d:null}};
+const CS_BY={overview:'each figure by its own date · "now" figures are live',whatsapp:'by message date',tasks:'tasks by due date',complaints:'by complaint date',orders:'by order date',xero:'invoices by visit date (stock is not dated)',refunds:'by requested date',afterhours:'by message date'};
 let CUR_PANEL='overview';
 function rangeOf(r,day){ const d=dparts(day);
   if(r==='week'){ const dow=(d.getUTCDay()+6)%7, from=addDays(day,-dow); return {from,to:addDays(from,6),label:'Week of '+fmtDay(from)}; }
@@ -1235,7 +1259,7 @@ function init(data){
   const TABS=[...document.querySelectorAll('#tabs button')];
   // Two main tabs are groups with sub-tabs. The old links (#schedule, #leave, #whatsapp, #tasks, #complaints)
   // open the matching sub-tab, and each group remembers the sub-tab last opened.
-  const GROUPS={workforce:[['schedule','Schedule'],['leave','Time Off']], service:[['whatsapp','WhatsApp & Tasks'],['eightam','8AM Tasks Assignment'],['complaints','Customer Complaints'],['csconnect','CS Connect']], providers:[['provider','Live Status'],['jobs','Job Requests'],['satisfaction','Service Satisfaction'],['manual','Manual']]};
+  const GROUPS={workforce:[['schedule','Schedule'],['leave','Time Off']], service:[['whatsapp','WhatsApp & Tasks'],['eightam','8AM Tasks Assignment'],['afterhours','After Hours Automation'],['complaints','Customer Complaints'],['csconnect','CS Connect']], providers:[['provider','Live Status'],['jobs','Job Requests'],['satisfaction','Service Satisfaction'],['manual','Manual']]};
   const SUB={workforce:'schedule',service:'whatsapp',providers:'provider'};
   const groupOf=p=>Object.keys(GROUPS).find(g=>GROUPS[g].some(x=>x[0]===p));
   const ALONE={request:'leave'};   // a page of its own that belongs under a sub-tab
@@ -1744,6 +1768,7 @@ function render(day){
   renderBoard();
   renderClosure(); renderOwners();
   renderEightAm();
+  try{ renderAfterHours(); }catch(e){ console.error(e); }
   try{ renderTraining(); }catch(e){ console.error(e); }
 
   // ---- provider status: each visit's step, worked out from Booking Status, the provider and the clock ----
@@ -2051,6 +2076,57 @@ document.addEventListener('click',e=>{ const a=e.target.closest('#crRange button
 // ---- 8AM Tasks Assignment: open WhatsApp reply tasks + overnight month-to-date resolution (29 Nov 2026) ----
 function eaNight(t){ const d=t.desc||''; return /8:00 AM after-hours WhatsApp digest|8am WhatsApp list|Overnight WhatsApp with no reply/i.test(d)||/^(Paw-paw|Pawzie)/.test(t.wait||''); }
 function eaCame(t){ const m=(t.desc||'').match(/Came in: ([^\n]+?)(?:\s+\(URGENT\))?(?:\n|$)/); return m?m[1].trim():''; }
+let AH_SAFE=false;
+function renderAfterHours(){
+  if(!$('ahTiles')) return;
+  const A=D.ah;
+  if(!A){ $('ahTiles').innerHTML='<div class="flag warn" style="grid-column:1/-1">After-hours figures have not been published yet. They appear after the next update from Zoho.</div>'; ['ahHours','ahDays','ahReps'].forEach(i=>$(i).innerHTML=''); return; }
+  const R=csR('afterhours'), inR=t=>R.all||R.has(t.slice(0,10));
+  const IN=A.in.filter(m=>inR(m[0])), REP=A.rep.filter(r=>inR(r[0]));
+  const held=IN.filter(m=>!m[2]).length, cust=new Set(REP.map(r=>r[1])).size;
+  const secs=REP.map(r=>r[4]).filter(x=>x!=null).sort((a,b)=>a-b), med=secs.length?secs[Math.floor(secs.length/2)]:null;
+  const safe=REP.filter(r=>r[6]);
+  const DONE=t=>['Completed','Cancelled'].includes(t.s);
+  const HAND=(D.tasks||[]).filter(t=>/^WhatsApp reply/.test(t.sub||'')&&eaNight(t)&&dayOf(t.c)>=A.from&&(R.all||R.has(dayOf(t.c))));
+  const mins=REP.length*3;
+  const tile=(k,v,d,act)=>`<div class="tile${act?' click':''}${act&&AH_SAFE?' on':''}"${act?' role="button" tabindex="0" data-ah="safe" title="Show these replies"':''}><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="d">${esc(d||'')}</div></div>`;
+  $('ahTiles').innerHTML=
+    tile('Off-shift messages',IN.length,'customer WhatsApps while nobody was on shift · '+R.label)+
+    tile('Pawzie replies',REP.length,cust+(cust===1?' customer':' customers')+' reached · about '+(mins<60?mins+' min':(Math.round(mins/6)/10)+' h')+' of agent time saved (estimate, 3 min a reply)')+
+    tile('Typical Pawzie reply time',med==null?'–':med+' s','median, message to answer')+
+    tile('Pet-safety replies',safe.length,'emergency or unwell pet: clinic list sent',1)+
+    tile('Quiet by design',held,'no Pawzie reply: new chat already greeted, agent on the chat, or within 5 min')+
+    tile('Handed to the morning team',HAND.length,HAND.filter(DONE).length+' done since');
+  $('ahTiles').querySelectorAll('[data-ah]').forEach(el=>{ const f=()=>{ AH_SAFE=!AH_SAFE; renderAfterHours(); }; el.addEventListener('click',f); el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); f(); } }); });
+  // by hour of day
+  const hIn=Array(24).fill(0), hRep=Array(24).fill(0);
+  IN.forEach(m=>hIn[+m[0].slice(11,13)]++); REP.forEach(r=>hRep[+r[0].slice(11,13)]++);
+  const Wd=520,H=200,L=30,Rr=6,T=10,B=24, max=Math.max(1,...hIn,...hRep), top=max<=5?5:Math.ceil(max/5)*5, cw=(Wd-L-Rr)/24, bw=Math.max(3,cw*0.36);
+  const y=v=>T+(H-T-B)*(1-v/top), bar=(x,v,c)=>{ if(!v) return ''; const yy=y(v),h=y(0)-yy,r=Math.min(3,bw/2,h); return `<path d="M${x},${y(0)} V${yy+r} Q${x},${yy} ${x+r},${yy} H${x+bw-r} Q${x+bw},${yy} ${x+bw},${yy+r} V${y(0)} Z" fill="${c}"><title>${v}</title></path>`; };
+  let s=`<svg viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Off-shift messages and Pawzie replies by hour of day"><g class="grid">`;
+  for(let v=0;v<=top;v+=top/5) s+=`<line x1="${L}" x2="${Wd-Rr}" y1="${y(v)}" y2="${y(v)}"/>`;
+  s+='</g><g class="axis">';
+  for(let v=0;v<=top;v+=top/5) s+=`<text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  for(let h=0;h<24;h+=3) s+=`<text x="${L+cw*h+cw/2}" y="${H-7}" text-anchor="middle">${h===0?'12am':h<12?h+'am':h===12?'12pm':(h-12)+'pm'}</text>`;
+  s+='</g>';
+  for(let h=0;h<24;h++){ const x0=L+cw*h+(cw-bw*2-2)/2; s+=bar(x0,hIn[h],'var(--c-other)')+bar(x0+bw+2,hRep[h],'var(--brand)')+`<rect x="${L+cw*h}" y="${T}" width="${cw}" height="${H-T-B}" fill="transparent"><title>${h}:00 · ${hIn[h]} messages, ${hRep[h]} Pawzie replies</title></rect>`; }
+  s+=`<line x1="${L}" x2="${Wd-Rr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink3)"/></svg>`;
+  $('ahHours').innerHTML=s;
+  // day by day
+  const today=sgNow().day, d0=R.all?A.from:(R.from<A.from?A.from:R.from), d1=R.all?today:(R.to>today?today:R.to), days=[];
+  for(let d=d1;d>=d0;d=addDays(d,-1)) days.push(d);
+  const cnt=(L2,d)=>L2.filter(x=>x[0].slice(0,10)===d).length;
+  $('ahDays').innerHTML='<tr><th>Date</th><th class="num">Off-shift messages</th><th class="num">Pawzie replies</th><th class="num">Pet safety</th><th class="num">Quiet by design</th><th class="num">Handed to the morning team</th></tr>'+
+    (days.length?days.map(d=>`<tr><td style="white-space:nowrap">${esc(fmtDay(d))}</td><td class="num">${cnt(IN,d)}</td><td class="num">${cnt(REP,d)}</td><td class="num">${cnt(safe,d)}</td><td class="num">${IN.filter(m=>!m[2]&&m[0].slice(0,10)===d).length}</td><td class="num">${HAND.filter(t=>dayOf(t.c)===d).length}</td></tr>`).join('')+
+    `<tr><th>Total</th><th class="num">${IN.length}</th><th class="num">${REP.length}</th><th class="num">${safe.length}</th><th class="num">${held}</th><th class="num">${HAND.length}</th></tr>`
+    :'<tr><td colspan="6" class="muted">Pawzie started answering at any off-shift hour on 30 Nov.</td></tr>');
+  // latest replies
+  const L3=(AH_SAFE?safe:REP).slice().reverse().slice(0,AH_SAFE?200:20);
+  $('ahRepTitle').textContent=AH_SAFE?'Pet-safety replies ('+safe.length+')':'Latest Pawzie replies';
+  $('ahReps').innerHTML='<tr><th>When</th><th>Customer</th><th>Reply</th><th class="num">Reply time</th></tr>'+(L3.length?L3.map(r=>
+    `<tr><td style="white-space:nowrap">${esc(fmtDay(r[0].slice(0,10)))} ${esc(r[0].slice(11,16))}</td><td>${esc(r[2]||'Number ending '+r[3])}</td><td>${r[6]?'<span class="pill warn">Pet safety</span>':esc(r[5])}</td><td class="num">${r[4]==null?'':r[4]+' s'}</td></tr>`).join('')
+    :'<tr><td colspan="4" class="muted">No Pawzie replies in this range.</td></tr>');
+}
 function renderEightAm(){
   if(!$('eaTable')) return;
   const now=sgNow(), OPEN=t=>!['Completed','Cancelled','Deferred'].includes(t.s);
