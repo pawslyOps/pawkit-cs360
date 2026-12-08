@@ -176,6 +176,17 @@ section[data-panel].active{display:block}
 .seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px}
 .seg button{border:0;background:none;border-radius:999px;padding:6px 16px;font-weight:700;color:var(--ink2)}
 .seg button[aria-pressed="true"]{background:var(--brand);color:#fff}
+/* Agent Scoreboard (Weekly Connect 4 Dec, action 11): each CS agent against the team KPIs */
+.sb td,.sb th{vertical-align:middle}
+.sb th small{display:block;font-weight:400;color:var(--ink3);font-size:11.5px}
+.sb .who{display:flex;align-items:center;gap:10px;font-weight:700;white-space:nowrap}
+.sb .pic{width:36px;height:36px;border-radius:50%;flex:none;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700}
+.sb .rk{display:inline-block;width:22px;color:var(--ink3);font-weight:900}
+.sb td.k{text-align:center;white-space:nowrap}
+.sb td.k .pill{font-size:14px;font-weight:700;padding:2px 10px}
+.sb td.k small{display:block;color:var(--ink3);font-size:11.5px;margin-top:2px}
+.sb tr.team td{border-top:2px solid var(--line);background:var(--brand-soft)}
+.sb .hit{font-weight:900;font-size:16px;color:var(--head)}
 .rangelabel{color:var(--ink2);font-weight:700}
 .tile.click{cursor:pointer;transition:box-shadow .12s,border-color .12s}
 .tile.click:hover{border-color:var(--brand2)}
@@ -918,6 +929,42 @@ tr.wrow .readmsg{color:var(--brand);font-size:12px;font-weight:700;margin-left:6
     <div id="ccBody"></div>
   </section>
 
+  <!-- AGENT SCOREBOARD (Weekly Connect 4 Dec, action 11; Vince 8 Dec: a scoreboard of each agent based on the KPIs) -->
+  <section data-panel="scoreboard">
+    <div class="card">
+      <div class="board-head">
+        <div><h2>Agent Scoreboard</h2><p class="sub" id="sbSub" style="margin:0">Each CS agent against the team KPIs.</p></div>
+        <div class="seg" role="group" aria-label="Period" id="sbRange"><button data-sb="this">This week</button><button data-sb="last">Last week</button><button data-sb="mtd">Month to date</button></div>
+      </div>
+      <p class="sub" style="margin:10px 0 12px"><span class="pill on">on target</span> <span class="pill warn">close</span> <span class="pill bad">off target</span></p>
+      <div class="tablewrap"><table class="sb" id="sbTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>Team KPIs not split by agent yet</h2>
+      <p class="sub">These are on the Weekly Connect scorecard, but the data does not say which agent did the work, so they stay team numbers for now.</p>
+      <div class="tablewrap"><table>
+        <tr><th>KPI</th><th>Target</th><th>Why it is not per agent</th></tr>
+        <tr><td>First reply to customers</td><td>2 min</td><td>WhatsApp replies are all sent from one shared account, so no agent name is saved on them.</td></tr>
+        <tr><td>Reply to vets</td><td>5 min</td><td>Vet chats are not linked to an agent yet. The 5-minute vet reply timer will add the agent when it goes live.</td></tr>
+        <tr><td>Customer satisfaction</td><td>4.7 of 5</td><td>The survey rates the visit and the provider, not the agent.</td></tr>
+        <tr><td>Enquiry to booking</td><td>80%</td><td>Counted by the customer's WhatsApp number. Zoho does not record which agent handled the enquiry.</td></tr>
+        <tr><td>Provider taps</td><td>95%</td><td>A provider KPI, not an agent one.</td></tr>
+      </table></div>
+    </div>
+    <details class="card fold">
+      <summary><h2>How it is counted</h2><span class="foldhint"></span></summary>
+      <ul class="sub" style="margin:0;padding-left:18px;line-height:1.7">
+        <li><b>Missed due date</b>: of the agent's tasks due in the period (not cancelled), how many were closed after the due date or are still open past it. Target under 10%.</li>
+        <li><b>Closed same day</b> and <b>within 2 days</b>: of the tasks created in the period (not today's), how many were closed the same day or within 2 days. The same rule as the closure rate. Targets 80% and 100%.</li>
+        <li><b>Overdue now</b>: open tasks past their due date right now. Target 0.</li>
+        <li><b>QA score</b>: the weekly AI quality check of 10 closed tasks per agent (out of 100). No target set yet.</li>
+        <li><b>On target</b>: how many of the four task KPIs are green. Agents are ranked by it, then by QA score.</li>
+        <li>Tasks count for the person who owns them in Zoho now. Test tasks are left out.</li>
+        <li id="sbLeftOut"></li>
+      </ul>
+    </details>
+  </section>
+
   <!-- 8AM TASKS ASSIGNMENT -->
   <section data-panel="eightam">
     <div class="tiles" id="eaTiles"></div>
@@ -1259,11 +1306,11 @@ function init(data){
   const TABS=[...document.querySelectorAll('#tabs button')];
   // Two main tabs are groups with sub-tabs. The old links (#schedule, #leave, #whatsapp, #tasks, #complaints)
   // open the matching sub-tab, and each group remembers the sub-tab last opened.
-  const GROUPS={workforce:[['schedule','Schedule'],['leave','Time Off']], service:[['whatsapp','WhatsApp & Tasks'],['eightam','8AM Tasks Assignment'],['afterhours','After Hours Automation'],['complaints','Customer Complaints'],['csconnect','CS Connect']], providers:[['provider','Live Status'],['jobs','Job Requests'],['satisfaction','Service Satisfaction'],['manual','Manual']]};
+  const GROUPS={workforce:[['schedule','Schedule'],['leave','Time Off']], service:[['whatsapp','WhatsApp & Tasks'],['eightam','8AM Tasks Assignment'],['afterhours','After Hours Automation'],['scoreboard','Scoreboard'],['complaints','Customer Complaints'],['csconnect','CS Connect']], providers:[['provider','Live Status'],['jobs','Job Requests'],['satisfaction','Service Satisfaction'],['manual','Manual']]};
   const SUB={workforce:'schedule',service:'whatsapp',providers:'provider'};
   const groupOf=p=>Object.keys(GROUPS).find(g=>GROUPS[g].some(x=>x[0]===p));
   const ALONE={request:'leave'};   // a page of its own that belongs under a sub-tab
-  const showTab=t=>{ if(t==='tasks') t='whatsapp';   // Agent Tasks was merged into WhatsApp & Tasks (4 Dec)
+  const showTab=t=>{ if(t==='tasks') t='whatsapp'; if(t==='leaderboard') t='scoreboard';   // Agent Tasks was merged into WhatsApp & Tasks (4 Dec)
     const alone=ALONE[t]?t:null; if(alone) t=ALONE[t]; const g0=groupOf(t); if(g0){ SUB[g0]=t; t=g0; } else if(!GROUPS[t]&&!TABS.some(b=>b.dataset.tab===t)) t='overview';
     const grp=GROUPS[t], panel=alone||(grp?SUB[t]:t), bar=$('wfTabs');
     TABS.forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
@@ -1766,7 +1813,7 @@ function render(day){
   const ownSel=$('tkOwner'), cur=ownSel.value; const owners=[...new Set(T.map(t=>t.own).filter(Boolean))].sort();
   ownSel.innerHTML='<option value="">Everyone</option>'+owners.map(o=>`<option${o===cur?' selected':''}>${esc(o)}</option>`).join('');
   renderBoard();
-  renderClosure(); renderOwners();
+  renderClosure(); renderOwners(); renderScoreboard();
   renderEightAm();
   try{ renderAfterHours(); }catch(e){ console.error(e); }
   try{ renderTraining(); }catch(e){ console.error(e); }
@@ -2031,6 +2078,57 @@ function renderOwners(){
     who.map(o=>{ const m=O.filter(x=>(x.own||'No owner')===o), od=m.filter(x=>x.due&&x.due<today).length;
       return `<tr><td>${esc(o)}</td><td class="num">${m.length}</td><td class="num">${od?'<span class="pill bad">'+od+'</span>':'0'}</td><td class="num">${L.filter(x=>(x.own||'No owner')===o&&x.s==='Completed'&&dayOf(x.cl)===today).length}</td></tr>`; }).join(''):'<tr><td class="muted">No open tasks.</td></tr>';
 }
+// Agent Scoreboard (Weekly Connect 4 Dec, action 11; Vince 8 Dec: "a scoreboard of each agent based on the KPIs").
+// One row per CS agent with a Zoho user (config agent + crm), the task KPIs from the Weekly Connect scorecard with their
+// targets, and the weekly QA score from config `qa` ({from,to,scores:{name:n},team:n}). Photo = config person `photo`.
+let SB_RANGE='this';
+function renderScoreboard(){
+  if(!$('sbTable')) return;
+  const today=sgNow().day, dow=dparts(today).getUTCDay(), mon=addDays(today,-((dow+6)%7));
+  const R={this:[mon,today,'This week'],last:[addDays(mon,-7),addDays(mon,-1),'Last week'],mtd:[today.slice(0,8)+'01',today,'Month to date']}[SB_RANGE];
+  const CLOSED=t=>['Completed','Cancelled','Deferred'].includes(t.s);
+  const closedDay=t=>CLOSED(t)?(dayOf(t.cl)||dayOf(t.m)||today):null;
+  const L=(D.tasks||[]).filter(t=>!/^TEST/i.test(t.sub||''));
+  const agents=(CFG.people||[]).filter(p=>p.agent&&p.crm), QA=CFG.qa||null;
+  const stat=m=>{
+    const due=m.filter(t=>t.due&&t.due>=R[0]&&t.due<=R[1]&&t.s!=='Cancelled'&&t.s!=='Deferred');
+    const missed=due.filter(t=>t.s==='Completed'?(closedDay(t)>t.due):t.due<today).length;
+    const made=m.filter(t=>t.c&&dayOf(t.c)>=R[0]&&dayOf(t.c)<=R[1]&&dayOf(t.c)<today);
+    const same=made.filter(t=>CLOSED(t)&&crDiff(dayOf(t.c),closedDay(t))<=0).length, two=made.filter(t=>CLOSED(t)&&crDiff(dayOf(t.c),closedDay(t))<=2).length;
+    const open=m.filter(t=>!CLOSED(t));
+    return {due:due.length, missed, made:made.length, same, two, open:open.length, odNow:open.filter(t=>t.due&&t.due<today).length}; };
+  const pc=(a,b)=>b?Math.round(a*100/b):null;
+  // each KPI: value, its colour against the target, and the counts under it
+  const K=s=>{ const mr=pc(s.missed,s.due), sd=pc(s.same,s.made), td=pc(s.two,s.made);
+    return [
+      {v:mr, c:mr==null?'':mr<10?'on':mr<20?'warn':'bad', t:mr==null?'–':mr+'%', d:s.missed+' of '+s.due+' due'},
+      {v:sd, c:sd==null?'':sd>=80?'on':sd>=60?'warn':'bad', t:sd==null?'–':sd+'%', d:s.same+' of '+s.made},
+      {v:td, c:td==null?'':td>=100?'on':td>=80?'warn':'bad', t:td==null?'–':td+'%', d:s.two+' of '+s.made},
+      {v:s.odNow, c:s.odNow===0?'on':s.odNow<=2?'warn':'bad', t:String(s.odNow), d:s.open+' open'} ]; };
+  const cell=k=>`<td class="k">${k.v==null?'<span class="muted">–</span>':`<span class="pill ${k.c}">${esc(k.t)}</span>`}<small>${esc(k.d)}</small></td>`;
+  const pic=p=>p.photo?`<img class="pic" src="${esc(p.photo)}" alt="">`:`<span class="pic" style="background:${avCol(p.name)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
+  const qaOf=n=>QA&&QA.scores&&QA.scores[n]!=null?QA.scores[n]:null;
+  const qaCell=v=>`<td class="k">${v==null?'<span class="muted">–</span>':`<span class="pill brand">${v}</span>`}<small>${QA?esc(fmtDay(QA.from)+' to '+fmtDay(QA.to)):'not run yet'}</small></td>`;
+  // an agent with no tasks due or created in the period (off, on leave) is not scored: listed last, no rank
+  const rows=agents.map(p=>{ const st=stat(L.filter(t=>t.own===p.crm)), ks=K(st), none=!st.due&&!st.made;
+      return {p, ks, none, hit:none?-1:ks.filter(k=>k.c==='on').length, qa:qaOf(p.name)}; })
+    .sort((a,b)=>b.hit-a.hit||(b.qa??-1)-(a.qa??-1)||a.p.name.localeCompare(b.p.name));
+  const teamK=K(stat(L.filter(t=>agents.some(p=>p.crm===t.own))));
+  const head='<tr><th>Agent</th><th style="text-align:center">On target</th><th style="text-align:center">Missed due date<small>target under 10%</small></th>'+
+    '<th style="text-align:center">Closed same day<small>target 80%</small></th><th style="text-align:center">Closed within 2 days<small>target 100%</small></th>'+
+    '<th style="text-align:center">Overdue now<small>target 0</small></th><th style="text-align:center">QA score<small>out of 100, weekly</small></th></tr>';
+  let rank=0, prev=null;
+  $('sbTable').innerHTML=rows.length?head+rows.map((r,i)=>{ const key=r.hit+'/'+r.qa; if(key!==prev){ rank=i+1; prev=key; }
+      if(r.none) return `<tr><td><div class="who"><span class="rk"></span>${pic(r.p)}${esc(r.p.name)}</div></td><td class="k" colspan="5"><span class="muted">No tasks due or created in this period</span></td>${qaCell(r.qa)}</tr>`;
+      return `<tr><td><div class="who"><span class="rk">${rank}</span>${pic(r.p)}${esc(r.p.name)}</div></td><td class="k"><span class="hit">${r.hit}</span><small>of 4</small></td>${r.ks.map(cell).join('')}${qaCell(r.qa)}</tr>`; }).join('')+
+    `<tr class="team"><td><div class="who"><span class="rk"></span>CS team</div></td><td class="k"><span class="hit">${teamK.filter(k=>k.c==='on').length}</span><small>of 4</small></td>${teamK.map(cell).join('')}${qaCell(QA&&QA.team!=null?QA.team:null)}</tr>`
+    :'<tr><td class="muted">No CS agents with a Zoho CRM user in the config.</td></tr>';
+  $('sbSub').textContent=R[2]+', '+fmtDay(R[0])+' to '+(R[1]===today?'today':fmtDay(R[1]))+'. Each CS agent against the task KPIs on the Weekly Connect scorecard.';
+  const out=(CFG.people||[]).filter(p=>p.agent&&!p.crm).map(p=>p.name);
+  $('sbLeftOut').innerHTML=out.length?'<b>Not shown</b>: '+esc(out.join(', '))+'. They have no Zoho CRM user, so no tasks are assigned to them.':'';
+  document.querySelectorAll('#sbRange button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sb===SB_RANGE)));
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('#sbRange button'); if(b){ SB_RANGE=b.dataset.sb; renderScoreboard(); } });
 function renderClosure(){
   if(!$('crCard')) return;
   const today=sgNow().day, dow=dparts(today).getUTCDay(), mon=addDays(today,-((dow+6)%7));
