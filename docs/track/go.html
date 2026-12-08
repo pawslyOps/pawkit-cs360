@@ -111,7 +111,9 @@ a.nav:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
     var go = function(){
     if(went) return; went = true;
     $('head').textContent = 'Marking you as on the way…'; $('sub').textContent = '';
-    fetch(API + '?a=go&b=' + encodeURIComponent(b) + '&r=' + encodeURIComponent(r) + '&pk=' + encodeURIComponent(k), {cache:'no-store'})
+    // Vince 8 Dec: one position reading and the visit address go with the tap, so the service can work out the real travel time once
+    var where = (pos ? '&lat=' + pos.latitude + '&lng=' + pos.longitude : '') + (pos && addr ? '&ad=' + encodeURIComponent(addr) : '');
+    fetch(API + '?a=go&b=' + encodeURIComponent(b) + '&r=' + encodeURIComponent(r) + '&pk=' + encodeURIComponent(k) + where, {cache:'no-store'})
       .then(function(x){ return x.json(); }).then(function(j){
         if(!j || !j.ok){ $('head').textContent = 'This link is not valid'; $('sub').textContent = 'Open the newest link from the Pawkit WhatsApp message.'; $('start').hidden = true; return; }
         var s = j.s || '';
