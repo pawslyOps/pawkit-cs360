@@ -1473,6 +1473,7 @@ function onAt(code,min){return shiftHours(code).some(([a,b])=>min>=toMin(a)&&min
 // The record name carries everything: "Agent - Title [key] - Played - Understood - 96%"; refresh.py brings the names back as D.train.
 const TRAININGS=[
   // newest first (sorted by date below); the newest card opens by itself, older ones are folded
+  {key:'double-booking-1', date:'2026-12-08', title:'No more double-bookings', sub:'Changing a booking without clashing with the provider\'s next visit · for CS · about 2 minutes', src:'double-booking-training.mp4?v=1', poster:'double-booking-training.jpg?v=1'},
   {key:'vet-orders-1', date:'2026-11-30', title:'Vet orders in Zoho', sub:'New process, starting soon · for CS and Fulfillment · about 3 minutes · updated 1 Dec', src:'vet-order-training.mp4?v=4', poster:'vet-order-training.jpg?v=1'},
   {key:'provider-status-1', date:'2026-11-26', title:'Booking status updates (Provider Status)', sub:'How providers update each visit and what CS does with it · for CS and Ops · about 2 minutes', src:'booking-status-update-tour.mp4?v=3', poster:'booking-status-update-tour.jpg?v=3'},
   {key:'task-tracker-1', date:'2026-11-20', title:'Using the Task Tracker', sub:'Filtering your tasks, changing status, required cells, adding a task · for CS · about 1½ minutes', src:'task-tracker-training.mp4?v=1', poster:'task-tracker-training.jpg'},
