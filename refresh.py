@@ -1154,7 +1154,16 @@ def main():
             d = "".join(ch for ch in str(n or "") if ch.isdigit())
             return "65" + d if len(d) == 8 else d
         reads = {norm(r.get("Name")) for r in slow("notice_reads", 6 * 3600, lambda: z.all("select Name from Provider_Messages where Booking_Ref = 'LATE2311' and Message_Kind = 'ReadAck'"))}
-        for r in slow("notice_sent", 6 * 3600, lambda: z.all("select Name, Phone_Number, Lateness_Notice_Sent_At from Partner where Lateness_Notice_Sent_At is not null")):
+        # only providers with a booking in the last 90 days or an upcoming one (Charlene 9 Dec: the 23 Nov blast list
+        # showed app sign-ups and old providers she didn't know); the rest are counted as hidden
+        since = (today - timedelta(days=90)).isoformat() + "T00:00:00+08:00"
+        working = {str((r.get("Partner_Name") or {}).get("id")) for r in slow("notice_working", 6 * 3600, lambda: z.all(
+            "select Partner_Name, COUNT(id) from Booking where Date_Time >= '%s' and Partner_Name is not null group by Partner_Name" % since))}
+        notice["hidden"] = 0
+        for r in slow("notice_sent2", 6 * 3600, lambda: z.all("select id, Name, Phone_Number, Lateness_Notice_Sent_At from Partner where Lateness_Notice_Sent_At is not null")):
+            if str(r.get("id")) not in working:
+                notice["hidden"] += 1
+                continue
             notice["sent"].append({"p": (r.get("Name") or "").strip(), "at": r.get("Lateness_Notice_Sent_At"), "read": norm(r.get("Phone_Number")) in reads})
         notice["read"] = len(reads)
     except SystemExit as e:
