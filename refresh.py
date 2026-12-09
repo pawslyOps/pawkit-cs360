@@ -1160,8 +1160,8 @@ def main():
         working = {str((r.get("Partner_Name") or {}).get("id")) for r in slow("notice_working", 6 * 3600, lambda: z.all(
             "select Partner_Name, COUNT(id) from Booking where Date_Time >= '%s' and Partner_Name is not null group by Partner_Name" % since))}
         notice["hidden"] = 0
-        for r in slow("notice_sent2", 6 * 3600, lambda: z.all("select id, Name, Phone_Number, Lateness_Notice_Sent_At from Partner where Lateness_Notice_Sent_At is not null")):
-            if str(r.get("id")) not in working:
+        for r in slow("notice_sent3", 6 * 3600, lambda: z.all("select id, Name, Phone_Number, Account_Status, Lateness_Notice_Sent_At from Partner where Lateness_Notice_Sent_At is not null")):
+            if str(r.get("id")) not in working or r.get("Account_Status") != "Active":   # Vince 9 Dec: active providers only
                 notice["hidden"] += 1
                 continue
             notice["sent"].append({"p": (r.get("Name") or "").strip(), "at": r.get("Lateness_Notice_Sent_At"), "read": norm(r.get("Phone_Number")) in reads})
