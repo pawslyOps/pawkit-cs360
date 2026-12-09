@@ -157,12 +157,16 @@ footer{color:var(--ink2);font-size:13.5px;text-align:center}
     show($('mapCard'), hasPos);
     if(hasPos){
       var age = Math.max(0, Math.round(((v.now || Date.now()) - v.lu) / 1000));
-      $('mapTxt').textContent = prov + "'s position, updated " + (age < 60 ? age + ' seconds' : Math.round(age/60) + ' min') + ' ago';
+      // Vince 9 Dec: a provider may lock the phone, and then no new position arrives. After 2 minutes say where they were last seen and when, not "updated N min ago" beside a dot that looks stuck.
+      var fresh = age < 120, eta = clock(v.eta || v.t);
+      $('mapTxt').textContent = fresh ? prov + "'s position, updated " + (age < 60 ? age + ' seconds' : Math.round(age/60) + ' min') + ' ago'
+        : prov + ' was here at ' + clock(v.lu) + '.' + (eta ? ' Expected arrival ' + eta + '.' : '');
       if(!map){
         map = L.map('map', {zoomControl:true, attributionControl:true}).setView([v.lat, v.lng], 15);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
         marker = L.circleMarker([v.lat, v.lng], {radius:10, color:'#ffffff', weight:3, fillColor:'#007f78', fillOpacity:1}).addTo(map);
       } else { marker.setLatLng([v.lat, v.lng]); map.panTo([v.lat, v.lng]); }
+      marker.setStyle({fillColor: fresh ? '#007f78' : '#8aa39d'});
       setTimeout(function(){ map.invalidateSize(); }, 50);
     }
     var ok = travelling && /^https:\/\/(maps\.app\.goo\.gl|www\.google\.com\/maps|goo\.gl\/maps)\//.test(v.link || '');
