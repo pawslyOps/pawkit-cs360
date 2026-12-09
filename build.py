@@ -176,6 +176,7 @@ def main():
         "jobs": raw.get("jobs"),
         "ah": raw.get("ah"),
         "refunds": raw.get("refunds"),
+        "ovr": raw.get("ovr"),
         "config": {k: v for k, v in cfg.items() if not k.startswith("_")},
         "payboy_synced": pb.get("synced"),
         "leave_bal": leave_bal,

@@ -491,6 +491,11 @@ tr.wrow .readmsg{color:var(--brand);font-size:12px;font-weight:700;margin-left:6
       <p class="sub" id="visitsSub">Click a tile above to change this list. No customer details are shown on this page.</p>
       <div class="tablewrap" style="max-height:560px;overflow:auto"><table id="visits"></table></div>
     </div>
+    <div class="card" id="ovrCard">
+      <h2 id="ovrTitle">Overridden bookings</h2>
+      <p class="sub">Bookings where a manager ticked <b>Override Booking</b> in Zoho, so the visit may sit closer than 30 minutes to the provider's visit before or after it. Each one needs a reason. Upcoming visits first. Not tied to the date range above. No customer details are shown.</p>
+      <div class="tablewrap" style="max-height:420px;overflow:auto"><table id="ovrTable"></table></div>
+    </div>
     <div class="card">
       <h2 id="ctTitle">Customers to contact</h2>
       <p class="sub" id="ctSub"></p>
@@ -2431,6 +2436,29 @@ function renderBookings(day){
   $('bySvc').innerHTML='<tr><th>Service</th><th class="num">Visits</th><th class="num">Completed</th><th class="num">Completed amount</th></tr>'+(Object.keys(sd).length?Object.keys(sd).sort((a,b)=>sd[b]-sd[a]).map(k=>`<tr><td>${esc(k)}</td><td class="num">${sd[k]}</td><td class="num">${cs[k]||0}</td><td class="num">${money0(am[k])}</td></tr>`).join('')+`<tr><th>Total</th><th class="num">${vis.length}</th><th class="num">${doneV.length}</th><th class="num">${money0(doneAmt)}</th></tr>`:'<tr><td colspan="4" class="muted">None.</td></tr>');
   renderSources(R,inR,real,money0);
   renderContacts();
+  renderOverrides();
+}
+
+// Bookings a manager overrode in Zoho (Override Booking + Override Reason), with the provider's closest other visit that day
+function renderOverrides(){
+  if(!$('ovrTable')) return;
+  const O=D.ovr;
+  if(O==null){ $('ovrTitle').textContent='Overridden bookings'; $('ovrTable').innerHTML='<tr><td class="muted">Not published yet. This list appears after the next update from Zoho.</td></tr>'; return; }
+  const today=sgNow().day, up=r=>(dayOf(r.d)||'')>=today;
+  const rows=O.slice().sort((a,b)=>up(a)!==up(b)?(up(a)?-1:1):up(a)?(a.d||'').localeCompare(b.d||''):(b.d||'').localeCompare(a.d||''));
+  const pill=s=>s==='Completed'?'on':/^(Cancel|No show|Not fulfilled)/i.test(s||'')?'bad':s==='Scheduled'?'brand':'warn';
+  const mins=(a,b)=>Math.round((new Date(a)-new Date(b))/60000);
+  const near=o=>{   // the same provider's other visit that day with the smallest gap
+    if(!o.p||!o.d||!o.e) return null; let best=null;
+    (D.visits||[]).forEach(v=>{ if(v.ref===o.ref||v.p!==o.p||!v.d||!v.e||dayOf(v.d)!==dayOf(o.d)||/^(Cancel|Not fulfilled|No show)/i.test(v.s||'')) return;
+      const after=v.d>=o.d, gap=after?mins(v.d,o.e):mins(o.d,v.e); if(best==null||gap<best.gap) best={gap,after,v}; });
+    return best; };
+  $('ovrTitle').textContent='Overridden bookings ('+rows.length+')';
+  $('ovrTable').innerHTML=rows.length?'<tr><th>Booking</th><th>Visit</th><th>Provider</th><th>Service</th><th>Status</th><th>Closest visit, same provider</th><th style="min-width:240px">Reason</th></tr>'+
+    rows.map(r=>{ const n=near(r);
+      const nt=n?(n.gap<0?'Overlaps ':n.gap+' min '+(n.after?'before ':'after '))+esc(n.v.ref||'another visit')+' ('+esc(t12(timeOf(n.v.d)))+'–'+esc(t12(timeOf(n.v.e)))+')':'<span class="muted">None that day</span>';
+      return `<tr${up(r)?'':' class="muted"'}><td style="white-space:nowrap">${recLink('booking',r.id,r.ref||'Booking')}</td><td style="white-space:nowrap">${r.d?esc(fmtDay(dayOf(r.d)))+', '+esc(t12(timeOf(r.d)))+(r.e?'–'+esc(t12(timeOf(r.e))):''):'–'}</td><td>${esc(r.p||'Not assigned')}</td><td>${esc(r.cat||'–')}</td><td><span class="pill ${pill(r.s)}">${esc(r.s||'No status')}</span></td><td>${nt}</td><td>${r.why?esc(r.why):'<span class="pill bad">No reason</span>'}</td></tr>`; }).join('')
+    :'<tr><td class="muted">No overridden bookings.</td></tr>';
 }
 
 // Pet Owner Source holds two kinds of answer: how the record was made (these) and how the owner found Pawkit (everything else)

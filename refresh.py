@@ -1016,6 +1016,16 @@ def main():
         print("WARNING refunds could not be read:", str(e)[:120])
         refunds = None
 
+    # bookings where a manager ticked Override Booking (9 Dec): the visit may sit closer than 30 minutes to the provider's
+    # next or previous visit. Published: booking number and id, visit time, provider, service, status and the reason. No customer details.
+    try:
+        ovr = [{"id": r.get("id"), "ref": r.get("Name"), "d": r.get("Date_Time"), "e": r.get("End_Time"), "s": r.get("Booking_Status"),
+                "cat": r.get("Service_Category"), "p": r.get("Partner_Name.Name"), "why": " ".join((r.get("Override_Reason") or "").split())[:255]}
+               for r in z.all("select Name, Date_Time, End_Time, Booking_Status, Service_Category, Partner_Name.Name, Override_Reason from Booking where Override_Booking = true")]
+    except SystemExit as e:
+        print("WARNING overridden bookings could not be read:", str(e)[:120])
+        ovr = None
+
     # time off requests (custom module Leave_Requests, shown in Zoho as "Time Off Requests"; the reason stays in Zoho, it is not published)
     try:
         lv = z.all("select Name, Team_Member, Leave_Type, From_Date, To_Date, Cover_Arranged, Leave_Status, Decision_Note, Created_Time, Modified_By, Modified_Time from Leave_Requests where id is not null")
@@ -1172,7 +1182,7 @@ def main():
         train = None
 
     out = {"generated": now.isoformat(timespec="seconds"), "visits_until": end_vis, "jobs": jobs, "wa": wa, "wa_now": wa_now, "created": created, "visits": visits, "comp": comp, "cust": hist["cust"], "leave": leave, "oil": oil,
-           "bal": bal, "tasks": tasks, "orders": orders, "app_orders": app_orders, "sheet_roster": sheet_roster(z), "tracker_rows": tracker_rows(z), "items": items, "inv": inv, "ratings": ratings, "credits": credits, "notice": notice, "train": train, "owners": owners, "refunds": refunds}
+           "bal": bal, "tasks": tasks, "orders": orders, "app_orders": app_orders, "sheet_roster": sheet_roster(z), "tracker_rows": tracker_rows(z), "items": items, "inv": inv, "ratings": ratings, "credits": credits, "notice": notice, "train": train, "owners": owners, "refunds": refunds, "ovr": ovr}
     try:   # After Hours tab: off-shift WhatsApp and Pawzie's replies, from the 48-hour log rows (earlier days filled once)
         import after_hours
         out["ah"] = after_hours.publish(z, now, wrows, out.get("sheet_roster"), leave, cs_roster_text, SKIP_NUMBERS)
