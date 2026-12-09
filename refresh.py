@@ -1016,7 +1016,7 @@ def main():
         print("WARNING refunds could not be read:", str(e)[:120])
         refunds = None
 
-    # bookings where a manager ticked Override Booking (9 Dec): the visit may sit closer than 30 minutes to the provider's
+    # bookings where Override Booking is ticked (9 Dec; agents may tick it too): the visit may sit closer than 30 minutes to the provider's
     # next or previous visit. Published: booking number and id, visit time, provider, service, status and the reason. No customer details.
     try:
         ovr = [{"id": r.get("id"), "ref": r.get("Name"), "d": r.get("Date_Time"), "e": r.get("End_Time"), "s": r.get("Booking_Status"),
