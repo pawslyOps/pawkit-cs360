@@ -938,7 +938,7 @@ tr.wrow .readmsg{color:var(--brand);font-size:12px;font-weight:700;margin-left:6
   <section data-panel="scoreboard">
     <div class="card">
       <div class="board-head">
-        <div><h2>Agent Scoreboard</h2><p class="sub" id="sbSub" style="margin:0">Each CS agent against the team KPIs.</p></div>
+        <div><h2>Leaderboard</h2><p class="sub" id="sbSub" style="margin:0">Each CS agent against the team KPIs.</p></div>
         <div class="seg" role="group" aria-label="Period" id="sbRange"><button data-sb="today">Today</button><button data-sb="yday">Yesterday</button><button data-sb="this">This week</button><button data-sb="last">Last week</button><button data-sb="mtd">Month to date</button></div>
       </div>
       <p class="sub" style="margin:10px 0 12px"><span class="pill on">on target</span> <span class="pill warn">close</span> <span class="pill bad">off target</span></p>
@@ -1313,7 +1313,7 @@ function init(data){
   const TABS=[...document.querySelectorAll('#tabs button')];
   // Two main tabs are groups with sub-tabs. The old links (#schedule, #leave, #whatsapp, #tasks, #complaints)
   // open the matching sub-tab, and each group remembers the sub-tab last opened.
-  const GROUPS={workforce:[['schedule','Schedule'],['leave','Time Off']], service:[['whatsapp','WhatsApp & Tasks'],['eightam','8AM Tasks Assignment'],['afterhours','After Hours Automation'],['scoreboard','Scoreboard'],['complaints','Customer Complaints'],['csconnect','CS Connect']], providers:[['provider','Live Status'],['jobs','Job Requests'],['satisfaction','Service Satisfaction'],['manual','Manual']]};
+  const GROUPS={workforce:[['schedule','Schedule'],['leave','Time Off']], service:[['whatsapp','WhatsApp & Tasks'],['eightam','8AM Tasks Assignment'],['afterhours','After Hours Automation'],['scoreboard','Leaderboard'],['complaints','Customer Complaints'],['csconnect','CS Connect']], providers:[['provider','Live Status'],['jobs','Job Requests'],['satisfaction','Service Satisfaction'],['manual','Manual']]};
   const SUB={workforce:'schedule',service:'whatsapp',providers:'provider'};
   const groupOf=p=>Object.keys(GROUPS).find(g=>GROUPS[g].some(x=>x[0]===p));
   const ALONE={request:'leave'};   // a page of its own that belongs under a sub-tab
