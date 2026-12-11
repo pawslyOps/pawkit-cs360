@@ -961,7 +961,7 @@ tr.wrow .readmsg{color:var(--brand);font-size:12px;font-weight:700;margin-left:6
       <ul class="sub" style="margin:0;padding-left:18px;line-height:1.7">
         <li><b>Tasks done</b>: of the agent's tasks due in the period (not cancelled), how many are completed. On <b>Today</b> it is the completion so far. Target 90%, the other side of the under-10% missed target.</li>
         <li><b>Missed due date</b>: of the agent's tasks due in the period (not cancelled), how many were closed after the due date or are still open past it. Target under 10%.</li>
-        <li><b>Closed same day</b> and <b>within 2 days</b>: of the tasks created in the period (not today's), how many were closed the same day or within 2 days. The same rule as the closure rate. Targets 80% and 100%.</li>
+        <li><b>Closed same day</b> and <b>within 2 days</b>: of the tasks created in the period (not today's), how many were closed the same day or within 2 days. Tasks set to Waiting for Customer are left out, as that wait is out of CS control. The same rule as the closure rate. Targets 80% and 100%.</li>
         <li><b>Overdue now</b>: open tasks past their due date right now. Target 0.</li>
         <li><b>Form to job sent</b>: every website booking form makes a "Send job" task for the agent on shift (or the next one on). The clock starts at the form, or when that agent's shift starts. The job counts as sent at the first WhatsApp job request to providers for that booking; if none is found, when the task is closed. Target: 80% within 30 minutes (proposed, not yet agreed with Charlene). A form still inside its 30 minutes is not counted yet.</li>
         <li><b>QA score</b>: the weekly AI quality check of 10 closed tasks per agent (out of 100). No target set yet.</li>
@@ -2112,7 +2112,7 @@ function renderScoreboard(){
   const stat=m=>{
     const due=m.filter(t=>t.due&&t.due>=R[0]&&t.due<=R[1]&&t.s!=='Cancelled'&&t.s!=='Deferred');
     const missed=due.filter(t=>t.s==='Completed'?(closedDay(t)>t.due):t.due<today).length;
-    const made=m.filter(t=>t.c&&dayOf(t.c)>=R[0]&&dayOf(t.c)<=R[1]&&dayOf(t.c)<today);
+    const made=m.filter(t=>t.c&&dayOf(t.c)>=R[0]&&dayOf(t.c)<=R[1]&&dayOf(t.c)<today&&t.s!=='Waiting for Customer');   // Vince 11 Dec: waiting on the customer is out of CS control, so not counted
     const same=made.filter(t=>CLOSED(t)&&crDiff(dayOf(t.c),closedDay(t))<=0).length, two=made.filter(t=>CLOSED(t)&&crDiff(dayOf(t.c),closedDay(t))<=2).length;
     const open=m.filter(t=>!CLOSED(t));
     const fm=m.filter(t=>/^Send job - /.test(t.sub||'')&&t.c&&dayOf(t.c)>=R[0]&&dayOf(t.c)<=R[1]).map(formOf).filter(Boolean);
@@ -2161,7 +2161,8 @@ function renderClosure(){
   const inScope=t=>!/^TEST/i.test(t.sub||'')&&(CR_SCOPE==='all'||/^WhatsApp reply/.test(t.sub||''));
   const ALL=(D.tasks||[]).filter(t=>t.c&&inScope(t)), P=ALL.filter(t=>dayOf(t.c)>=R[0]&&dayOf(t.c)<=R[1]);
   // today's tasks still have the day to go, so the rates are worked out on tasks created before today
-  const stats=L=>{ const base=L.filter(t=>dayOf(t.c)<today), same=base.filter(t=>CLOSED(t)&&crDiff(dayOf(t.c),closedDay(t))<=0),
+  const stats=L=>{ const base=L.filter(t=>dayOf(t.c)<today&&t.s!=='Waiting for Customer'),   // Vince 11 Dec: waiting on the customer is out of CS control, so not counted
+      same=base.filter(t=>CLOSED(t)&&crDiff(dayOf(t.c),closedDay(t))<=0),
       two=base.filter(t=>CLOSED(t)&&crDiff(dayOf(t.c),closedDay(t))<=2), tod=L.filter(t=>dayOf(t.c)===today);
     return {n:base.length, same:same.length, two:two.length, open:L.filter(t=>!CLOSED(t)).length, tod:tod.length, todClosed:tod.filter(CLOSED).length}; };
   const pc=(a,b)=>b?Math.round(a*100/b):null, show=v=>v==null?'–':v+'%';
